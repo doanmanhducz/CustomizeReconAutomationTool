@@ -1,0 +1,82 @@
+version: "3.9"
+
+services:
+  # ============================================================================
+  # Nmap Agent Service
+  # ============================================================================
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: mcp_nmap_agent
+    ports:
+      - "8000:8000"
+    environment:
+      MCP_AGENT_TOKEN: ${MCP_AGENT_TOKEN:-changeme}
+      MCP_AGENT_OUTDIR: /app/outputs
+      ALLOW_AGGRESSIVE: ${ALLOW_AGGRESSIVE:-false}
+    volumes:
+      # Mount output directory so results are accessible from host
+      - agent_outputs:/app/outputs
+    networks:
+      - mcp_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    # Add nmap binary availability note:
+    # If running on non-Linux, you may need to build with nmap pre-installed
+    # or mount it as a volume. See notes below.
+
+volumes:
+  agent_outputs:
+    driver: local
+
+networks:
+  mcp_network:
+    driver: bridge
+
+# ============================================================================
+# NOTES FOR DOCKER DEPLOYMENT
+# ============================================================================
+#
+# 1. BUILD DOCKERFILE.AGENT:
+#    Create Dockerfile.agent in the same directory with content like:
+#
+#      FROM python:3.11-slim
+#      RUN apt-get update && apt-get install -y nmap curl && rm -rf /var/lib/apt/lists/*
+#      WORKDIR /app
+#      COPY requirements.txt .
+#      RUN pip install --no-cache-dir -r requirements.txt
+#      COPY kali_agent.py .
+#      EXPOSE 8000
+#      CMD ["uvicorn", "kali_agent:app", "--host", "0.0.0.0", "--port", "8000"]
+#
+# 2. START SERVICES:
+#    docker-compose up -d
+#
+# 3. CHECK AGENT HEALTH:
+#    curl -H "Authorization: Bearer changeme" http://localhost:8000/health
+#
+# 4. VIEW LOGS:
+#    docker-compose logs -f agent
+#
+# 5. STOP SERVICES:
+#    docker-compose down
+#
+# 6. CLEAN UP:
+#    docker-compose down -v
+#
+# 7. CLIENT ACCESS (from host, after agent is running):
+#    python client_cli.py scan \
+#      --agent http://localhost:8000 \
+#      --token changeme \
+#      --target 192.168.1.1 \
+#      --ports 22,80,443 \
+#      --profile safe \
+#      --consent
+#
+# ============================================================================
